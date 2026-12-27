@@ -487,7 +487,7 @@ public class SettingViewModel implements ViewModel {
          externalPlayerKind.set("未选择播放器");
          return;
       }
-      if (!new java.io.File(path).isFile()){
+      if (!ExternalPlayerService.isValidPlayerPath(path)){
          externalPlayerKind.set("路径无效");
          return;
       }

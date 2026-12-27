@@ -2,6 +2,7 @@ package cn.tealc.asmr.service;
 
 import cn.tealc.asmr.config.Config;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,7 +10,6 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -17,85 +17,57 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ExternalPlayerLaunchTest {
 
+    @TempDir
+    Path tempDir;
+
     @Test
     void launchesConfiguredExecutableWithResolvedUrl() throws Exception {
-        Path output = Files.createTempFile("asmr-player-args-", ".txt");
-        Files.deleteIfExists(output);
-        Path script = Files.createTempFile("asmr-fake-player-", ".cmd");
-        // Windows 批处理：把收到的参数写入文件，模拟播放器接收地址
-        Files.writeString(script, "@echo off\r\necho %* > \"" + output + "\"\r\n");
-
-        String previousPath = Config.setting.externalPlayerPath.get();
-        String previousArgs = Config.setting.externalPlayerArgs.get();
-        try {
-            Config.setting.externalPlayerPath.set(script.toString());
-            Config.setting.externalPlayerArgs.set("");
-
-            ExternalPlayerService.LaunchResult result =
-                    new ExternalPlayerService().launch("https://example.test/movie.mp4");
-            assertTrue(result.success(), "应成功拉起外部程序: " + result.message());
-
-            // 进程是异步的，等待脚本写出参数文件
-            String content = null;
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (System.nanoTime() < deadline) {
-                if (Files.exists(output)) {
-                    content = Files.readString(output).trim();
-                    if (!content.isEmpty()) {
-                        break;
-                    }
-                }
-                Thread.sleep(50);
-            }
-            assertNotNull(content, "播放器应收到启动参数");
-            assertTrue(content.contains("https://example.test/movie.mp4"),
-                    "命令行应包含播放地址，实际为: " + content);
-            // 路径未被引号包裹时应原样作为第一个参数
-            assertTrue(content.startsWith("https://example.test/movie.mp4"),
-                    "地址应作为位置参数传入，实际为: " + content);
-        } finally {
-            Config.setting.externalPlayerPath.set(previousPath);
-            Config.setting.externalPlayerArgs.set(previousArgs);
-            Files.deleteIfExists(script);
-            Files.deleteIfExists(output);
-        }
+        String url = "https://example.test/movie.mp4";
+        assertEquals(List.of(url), launchAndReadArguments("", url));
     }
 
     @Test
     void customTemplateIsPassedThrough() throws Exception {
-        Path output = Files.createTempFile("asmr-player-args2-", ".txt");
-        Files.deleteIfExists(output);
-        Path script = Files.createTempFile("asmr-fake-player2-", ".cmd");
-        Files.writeString(script, "@echo off\r\necho %* > \"" + output + "\"\r\n");
+        String media = "video files/clip.mkv";
+        assertEquals(List.of("--fullscreen", media), launchAndReadArguments("--fullscreen {url}", media));
+    }
+
+    private List<String> launchAndReadArguments(String template, String url) throws Exception {
+        boolean windows = java.io.File.separatorChar == '\\';
+        Path script = tempDir.resolve(windows ? "player.cmd" : "test player.sh");
+        Path output = tempDir.resolve(script.getFileName() + ".args");
+        // 每个参数占一行，写完后才改名，避免测试读到半截输出。
+        if (windows) {
+            Files.writeString(script, """
+                    @echo off
+                    (for %%a in (%*) do echo %%~a)> "%~f0.tmp"
+                    move /y "%~f0.tmp" "%~f0.args"
+                    """.replace("\n", "\r\n"));
+        } else {
+            Files.writeString(script, """
+                    #!/bin/sh
+                    printf '%s\\n' "$@" > "$0.tmp" && mv "$0.tmp" "$0.args"
+                    """);
+            assertTrue(script.toFile().setExecutable(true));
+        }
 
         String previousPath = Config.setting.externalPlayerPath.get();
         String previousArgs = Config.setting.externalPlayerArgs.get();
         try {
             Config.setting.externalPlayerPath.set(script.toString());
-            Config.setting.externalPlayerArgs.set("--fullscreen {url}");
-
-            ExternalPlayerService.LaunchResult result =
-                    new ExternalPlayerService().launch("https://example.test/clip.mkv");
+            Config.setting.externalPlayerArgs.set(template);
+            ExternalPlayerService.LaunchResult result = new ExternalPlayerService().launch(url);
             assertTrue(result.success(), result.message());
 
-            String content = null;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (System.nanoTime() < deadline) {
-                if (Files.exists(output)) {
-                    content = Files.readString(output).trim();
-                    if (!content.isEmpty()) {
-                        break;
-                    }
-                }
+            while (!Files.exists(output) && System.nanoTime() < deadline) {
                 Thread.sleep(50);
             }
-            assertNotNull(content);
-            assertEquals("--fullscreen https://example.test/clip.mkv", content);
+            assertTrue(Files.exists(output), "播放器应收到启动参数");
+            return Files.readAllLines(output);
         } finally {
             Config.setting.externalPlayerPath.set(previousPath);
             Config.setting.externalPlayerArgs.set(previousArgs);
-            Files.deleteIfExists(script);
-            Files.deleteIfExists(output);
         }
     }
 

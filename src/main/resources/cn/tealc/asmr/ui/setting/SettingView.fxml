@@ -522,7 +522,7 @@
                               <VBox spacing="12.0" styleClass="setting-background-pane">
                                  <children>
                                     <Label styleClass="setting-group-title" text="基本快捷键（暂不支持修改）" />
-                                    <GridPane hgap="20.0" vgap="8.0" styleClass="setting-shortcut-grid">
+                                    <GridPane fx:id="playbackShortcuts" hgap="20.0" vgap="8.0" styleClass="setting-shortcut-grid">
                                        <columnConstraints>
                                           <ColumnConstraints hgrow="ALWAYS" />
                                           <ColumnConstraints hgrow="NEVER" prefWidth="200.0" />
@@ -531,28 +531,28 @@
                                        <Label text="快捷键" styleClass="setting-shortcut-header setting-shortcut-key-header" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
                                        <Label text="播放/暂停" GridPane.columnIndex="0" GridPane.rowIndex="1" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+P" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="P" GridPane.columnIndex="1" GridPane.rowIndex="1" />
 
                                        <Label text="上一曲" GridPane.columnIndex="0" GridPane.rowIndex="2" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+Left" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="LEFT" GridPane.columnIndex="1" GridPane.rowIndex="2" />
 
                                        <Label text="下一曲" GridPane.columnIndex="0" GridPane.rowIndex="3" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+Right" GridPane.columnIndex="1" GridPane.rowIndex="3" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="RIGHT" GridPane.columnIndex="1" GridPane.rowIndex="3" />
 
                                        <Label text="音量+" GridPane.columnIndex="0" GridPane.rowIndex="4" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+Up" GridPane.columnIndex="1" GridPane.rowIndex="4" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="UP" GridPane.columnIndex="1" GridPane.rowIndex="4" />
 
                                        <Label text="音量-" GridPane.columnIndex="0" GridPane.rowIndex="5" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+Down" GridPane.columnIndex="1" GridPane.rowIndex="5" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="DOWN" GridPane.columnIndex="1" GridPane.rowIndex="5" />
 
                                        <Label text="紧急回避" GridPane.columnIndex="0" GridPane.rowIndex="6" />
                                        <TextField disable="true" editable="false" prefHeight="30.0" text="Esc" GridPane.columnIndex="1" GridPane.rowIndex="6" />
 
                                        <Label text="快进" GridPane.columnIndex="0" GridPane.rowIndex="7" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+D" GridPane.columnIndex="1" GridPane.rowIndex="7" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="D" GridPane.columnIndex="1" GridPane.rowIndex="7" />
 
                                        <Label text="后退" GridPane.columnIndex="0" GridPane.rowIndex="8" />
-                                       <TextField disable="true" editable="false" prefHeight="30.0" text="Ctrl+A" GridPane.columnIndex="1" GridPane.rowIndex="8" />
+                                       <TextField disable="true" editable="false" prefHeight="30.0" userData="A" GridPane.columnIndex="1" GridPane.rowIndex="8" />
                                     </GridPane>
 
                                     <Label styleClass="setting-group-title" text="列表翻页" />
