@@ -94,11 +94,12 @@ package.bat -h         :: 全部参数
 两个安装包都由同一个 app-image 通过 `--app-image` 生成，内容完全一致；
 它们需要 WiX Toolset（v3 的 candle/light 或 v4/v5 的 wix），缺失时脚本在开始构建前就报错并给出安装命令。
 
-一键打包（Linux / macOS，未测试过）：
+一键打包（Linux / macOS）：
 
 ```bash
 ./package.sh           # Linux 出 deb + rpm，macOS 出 dmg + pkg
 ./package.sh deb       # 只出 deb（需 fakeroot）
+./package.sh image     # 只生成本机架构的应用，macOS 可直接打开 .app
 ./package.sh dmg       # 只出 dmg（需 Xcode 命令行工具）
 ./package.sh --skip-image pkg   # 复用现有 app-image，只重烧安装包
 ./package.sh -h        # 全部参数
@@ -117,6 +118,13 @@ Linux 与 macOS 不走 `--app-content`：jpackage 只文档化了该选项在 Wi
 并在启动器写入 `-Dvlc.dir=$APPDIR/vlc`，由 `VlcNativeLoader` 自行挑选平台子目录。
 macOS 的 `.icns` 由 `favicon.png` 现场用 `sips` + `iconutil` 生成；
 构建产物只做 ad-hoc 签名（Apple Silicon 不签名无法启动），没有开发者证书与公证。
+
+### macOS 使用说明
+
+- 请在与 JDK 架构一致的终端中打包。Apple Silicon 使用 `vlc/macos-aarch64`，Intel 使用 `vlc/macos-x86_64`。每次构建只包含一种架构。
+- 运行 `./package.sh image` 后，可以打开 `target/image/AsmrPlayer.app`。接着运行 `./package.sh --skip-image dmg pkg` 可复用该应用，不会重新注入 VLC 或改写应用签名。
+- 在设置中可以直接选择“应用程序”文件夹里的外部播放器 `.app`。默认交给 macOS 打开媒体，填写自定义启动参数时会打开新实例。路径包含空格时，`{url}` 仍作为一个参数传递。
+- 播放快捷键使用 Command（⌘），例如 ⌘P 播放或暂停，⌘← 和 ⌘→ 切换曲目。
 
 ## 数据目录（重点）
 

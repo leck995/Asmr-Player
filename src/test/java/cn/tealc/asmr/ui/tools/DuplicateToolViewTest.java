@@ -102,7 +102,7 @@ class DuplicateToolViewTest extends BaseDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void cardsSupportCtrlShiftCheckboxAndPreserveSelectionAfterRefresh(boolean dark) throws Exception {
+    void cardsSupportShortcutShiftCheckboxAndPreserveSelectionAfterRefresh(boolean dark) throws Exception {
         onFxThread(() -> {
             DI.bind(WorkDao.class, AsmrWorkDao::new);
             var tuple = FluentViewLoader.fxmlView(ToolView.class).load();
@@ -147,7 +147,7 @@ class DuplicateToolViewTest extends BaseDatabaseTest {
             Event.fireEvent(checkbox, mouse(MouseEvent.MOUSE_CLICKED, false, false));
             assertCount(root, 2);
             assertFalse(checkbox.isSelected());
-            Event.fireEvent(table, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.A, false, true, false, false));
+            Event.fireEvent(table, selectAllShortcut());
             assertCount(root, 4);
             Event.fireEvent(table, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
             assertCount(root, 0);
@@ -178,13 +178,22 @@ class DuplicateToolViewTest extends BaseDatabaseTest {
                 .findFirst().orElseThrow();
     }
 
-    private static void click(DuplicateWorkCell cell, boolean ctrl, boolean shift) {
-        Event.fireEvent(cell, mouse(MouseEvent.MOUSE_CLICKED, ctrl, shift));
+    private static KeyEvent selectAllShortcut() {
+        // 使用 JavaFX 的平台快捷键（macOS 为 Command，Windows/Linux 为 Ctrl）。
+        KeyEvent commandA = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.A, false, false, false, true);
+        return commandA.isShortcutDown() ? commandA
+                : new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.A, false, true, false, false);
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, boolean ctrl, boolean shift) {
+    private static void click(DuplicateWorkCell cell, boolean shortcut, boolean shift) {
+        Event.fireEvent(cell, mouse(MouseEvent.MOUSE_CLICKED, shortcut, shift));
+    }
+
+    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, boolean shortcut, boolean shift) {
+        KeyEvent modifiers = selectAllShortcut();
         return new MouseEvent(type, 80, 60, 80, 60, MouseButton.PRIMARY, 1,
-                shift, ctrl, false, false, false, false, false, false, false, true, null);
+                shift, shortcut && modifiers.isControlDown(), false, shortcut && modifiers.isMetaDown(),
+                false, false, false, false, false, true, null);
     }
 
     private static void assertCount(Parent root, int count) {

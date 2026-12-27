@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * VLC native 库加载器。
@@ -41,7 +42,7 @@ import java.util.List;
  * <ol>
  *   <li>{@code -Dvlc.dir} 指定的目录（或其下的平台子目录）</li>
  *   <li>开发环境项目根目录下的 {@code vlc/}</li>
- *   <li>jpackage 安装目录下的 {@code vlc/} 或 {@code app/vlc/}</li>
+ *   <li>jpackage 安装目录下的 {@code vlc/} 或 {@code app/vlc/}（macOS 为 {@code Contents/app/vlc/}）</li>
  *   <li>以 jar 方式运行时 jar 所在目录下的 {@code vlc/}</li>
  * </ol>
  * 若均不存在，回退到 JNA 默认发现机制（系统已安装的 VLC）。
@@ -94,7 +95,7 @@ public class VlcNativeLoader {
      * @return 包含 libvlc native 库的目录，null 表示不支持的平台或未找到内置库
      */
     private static File resolveLibraryDir() {
-        String platformDir = platformDirName();
+        String platformDir = platformDirName(System.getProperty("os.name", ""), System.getProperty("os.arch", ""));
         if (platformDir == null) {
             return null;
         }
@@ -114,7 +115,7 @@ public class VlcNativeLoader {
             LOG.warn("-Dvlc.dir 指向的目录缺少 {} native 库: {}", platformDir, dir.getAbsolutePath());
         }
 
-        for (File root : vlcRootCandidates()) {
+        for (File root : vlcRootCandidates(AppPaths.projectRoot(), AppPaths.appDir())) {
             File found = findLibraryDir(new File(root, platformDir));
             if (found != null) {
                 return found;
@@ -149,14 +150,17 @@ public class VlcNativeLoader {
     /**
      * 可能包含 vlc/ 子目录的根目录，按优先级排列。
      */
-    private static List<File> vlcRootCandidates() {
+    static List<File> vlcRootCandidates(File projectRoot, File appDir) {
         List<File> candidates = new ArrayList<>();
-        File projectRoot = AppPaths.projectRoot();
         if (projectRoot != null) {
             candidates.add(new File(projectRoot, "vlc"));
         }
-        File appDir = AppPaths.appDir();
         if (appDir != null) {
+            // macOS 的启动器位于 Contents/MacOS，应用资源在同级的 app 目录。
+            File parent = appDir.getParentFile();
+            if ("MacOS".equals(appDir.getName()) && parent != null && "Contents".equals(parent.getName())) {
+                candidates.add(new File(parent, "app/vlc"));
+            }
             candidates.add(new File(appDir, "vlc"));
             candidates.add(new File(new File(appDir, "app"), "vlc"));
         }
@@ -168,18 +172,19 @@ public class VlcNativeLoader {
      *
      * @return 平台目录名，null 表示不支持的平台
      */
-    private static String platformDirName() {
-        String osName = System.getProperty("os.name", "").toLowerCase();
-        String arch = System.getProperty("os.arch", "");
+    static String platformDirName(String osName, String arch) {
+        osName = osName.toLowerCase(Locale.ROOT);
+        arch = arch.toLowerCase(Locale.ROOT);
+        boolean arm64 = arch.contains("aarch64") || arch.contains("arm64");
 
         if (osName.contains("windows")) {
             return arch.contains("64") ? "windows-amd64" : "windows-x86";
         }
         if (osName.contains("mac")) {
-            return arch.contains("aarch64") ? "macos-aarch64" : "macos-x86_64";
+            return arm64 ? "macos-aarch64" : "macos-x86_64";
         }
         if (osName.contains("linux")) {
-            if (arch.contains("aarch64") || arch.contains("arm64")) {
+            if (arm64) {
                 return "linux-aarch64";
             }
             return arch.contains("64") ? "linux-amd64" : "linux-x86";

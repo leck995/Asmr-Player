@@ -44,7 +44,11 @@ import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -87,6 +91,8 @@ public class SettingView implements FXMLView<SettingViewModel>, Initializable {
     private PageHeader pageHeader;
     @FXML
     private TabPane tabPane;
+    @FXML
+    private GridPane playbackShortcuts;
     @FXML
     private Button choosePlayerBtn,importImageBtn,showLrcWindowBtn,showLicenseBtn;
 
@@ -197,6 +203,13 @@ public class SettingView implements FXMLView<SettingViewModel>, Initializable {
         pageHeader.setSeparatorVisible(false);
 
         dataDirTile.setDescription(AppPaths.dataDir().getAbsolutePath());
+
+        // 与 Main 注册的快捷键一致，macOS 显示 ⌘，Windows/Linux 显示 Ctrl。
+        for (Node node : playbackShortcuts.getChildren()) {
+            if (node instanceof TextField field && field.getUserData() instanceof String key) {
+                field.setText(new KeyCodeCombination(KeyCode.valueOf(key), KeyCombination.SHORTCUT_DOWN).getDisplayText());
+            }
+        }
 
         Button recoveryBtn = new Button("恢复默认");
         recoveryBtn.setOnAction(this::resetToDefaults);
@@ -632,17 +645,25 @@ public class SettingView implements FXMLView<SettingViewModel>, Initializable {
 
 
     /**
-     * 选择外部播放器可执行文件：仅 Windows 附加 {@code *.exe} 过滤，其他平台不加过滤以免选不到文件；
+     * 选择外部播放器，macOS 支持直接选择应用程序包或普通可执行文件。
      * 选中后写回路径并刷新识别出的播放器类型。
      */
     @FXML
     void setMediaPlayer(ActionEvent event){
         FileChooser fileChooser=new FileChooser();
         fileChooser.setTitle("选择目标播放器");
-        // 非 Windows 平台没有 exe，不加扩展名过滤，避免选不到可执行文件
-        if (System.getProperty("os.name", "").toLowerCase().contains("windows")) {
+        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        if (os.contains("windows")) {
             fileChooser.getExtensionFilters().addAll(
                     new FileChooser.ExtensionFilter("可执行程序", "*.exe"),
+                    new FileChooser.ExtensionFilter("全部文件", "*.*"));
+        } else if (os.startsWith("mac")) {
+            File applications = new File("/Applications");
+            if (applications.isDirectory()) {
+                fileChooser.setInitialDirectory(applications);
+            }
+            fileChooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("应用程序", "*.app"),
                     new FileChooser.ExtensionFilter("全部文件", "*.*"));
         }
         File file = fileChooser.showOpenDialog(Main.window);

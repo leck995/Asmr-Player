@@ -88,35 +88,58 @@ public class ExternalPlayerService {
         return PlayerKind.GENERIC;
     }
 
+    /** 设置页和实际启动共用校验。macOS 应用包是目录，不能直接交给 ProcessBuilder。 */
+    public static boolean isValidPlayerPath(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        File player = new File(path);
+        return player.isFile() || isMacAppBundle(player);
+    }
+
+    private static boolean isMacAppBundle(File player) {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac")
+                && player.getName().toLowerCase(Locale.ROOT).endsWith(".app")
+                && new File(player, "Contents/Info.plist").isFile();
+    }
+
     /**
-     * 构造完整命令行。
+     * 构造完整命令行。macOS 应用包默认通过 Launch Services 打开媒体；
+     * 指定启动参数时需要新实例，才能让播放器收到完整的 argv。
      * <p>
      * 用户填写的参数模板优先：模板中出现 {@value #URL_PLACEHOLDER} 时原地替换，
      * 否则把地址追加到末尾。模板留空时按播放器类型使用内置形式——
      * 这几种播放器都直接接受地址作为位置参数，无需额外开关。
      *
-     * @param executablePath 播放器可执行文件路径
+     * @param executablePath 播放器可执行文件或 macOS 应用包路径
      * @param url            待播放地址
      * @param argumentTemplate 用户自定义参数模板，可为空
-     * @return 命令行，第一项为可执行文件路径
+     * @return 命令行，第一项为可执行文件路径或 macOS 的 open 命令
      */
     public static List<String> resolveCommand(String executablePath, String url, String argumentTemplate) {
         List<String> command = new ArrayList<>();
-        command.add(executablePath);
-        if (argumentTemplate != null && !argumentTemplate.isBlank()) {
-            if (argumentTemplate.contains(URL_PLACEHOLDER)) {
-                for (String token : splitArguments(argumentTemplate.replace(URL_PLACEHOLDER, url))) {
-                    command.add(token);
-                }
-            } else {
-                for (String token : splitArguments(argumentTemplate)) {
-                    command.add(token);
-                }
-                command.add(url);
+        boolean custom = argumentTemplate != null && !argumentTemplate.isBlank();
+        File player = new File(executablePath);
+        if (isMacAppBundle(player)) {
+            command.add("/usr/bin/open");
+            if (custom) {
+                command.add("-n");
             }
-            return command;
+            command.add("-a");
+            command.add(player.getAbsolutePath());
+            command.add(custom ? "--args" : "--");
+        } else {
+            command.add(executablePath);
         }
-        command.add(url);
+        if (custom) {
+            // 只解析用户的模板，避免把文件名中的空格或引号当成参数分隔符。
+            for (String token : splitArguments(argumentTemplate)) {
+                command.add(token.replace(URL_PLACEHOLDER, url));
+            }
+        }
+        if (!custom || !argumentTemplate.contains(URL_PLACEHOLDER)) {
+            command.add(url);
+        }
         return command;
     }
 
@@ -169,8 +192,7 @@ public class ExternalPlayerService {
         if (executable == null || executable.isBlank()) {
             return LaunchResult.fail("尚未指定外部播放器，请先在设置中配置");
         }
-        File file = new File(executable);
-        if (!file.exists() || !file.isFile()) {
+        if (!isValidPlayerPath(executable)) {
             return LaunchResult.fail("播放器路径无效：" + executable);
         }
         List<String> command = resolveCommand(executable, url, Config.setting.externalPlayerArgs.get());

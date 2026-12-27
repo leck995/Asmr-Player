@@ -1,13 +1,39 @@
 package cn.tealc.asmr.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExternalPlayerServiceTest {
+
+    @Test
+    @EnabledOnOs(OS.MAC)
+    void macApplicationBundlesUseLaunchServices(@TempDir Path temp) throws IOException {
+        Path app = Files.createDirectory(temp.resolve("VLC Player.app"));
+        assertFalse(ExternalPlayerService.isValidPlayerPath(app.toString()));
+        Files.createFile(Files.createDirectory(app.resolve("Contents")).resolve("Info.plist"));
+        String path = app.toAbsolutePath().toString();
+        assertTrue(ExternalPlayerService.isValidPlayerPath(path));
+        assertEquals(ExternalPlayerService.PlayerKind.VLC, ExternalPlayerService.detectPlayerKind(path));
+
+        String media = "/tmp/clip \"A\" & B.mkv";
+        assertEquals(List.of("/usr/bin/open", "-a", path, "--", media),
+                ExternalPlayerService.resolveCommand(path, media, ""));
+        assertEquals(List.of("/usr/bin/open", "-n", "-a", path, "--args", "--title", "A B", media),
+                ExternalPlayerService.resolveCommand(path, media, "--title \"A B\" {url}"));
+        assertEquals(List.of("/usr/bin/open", "-n", "-a", path, "--args", "--fullscreen", media),
+                ExternalPlayerService.resolveCommand(path, media, "--fullscreen"));
+    }
 
     @Test
     void detectsKnownPlayersByExecutableName() {

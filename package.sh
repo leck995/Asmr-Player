@@ -125,6 +125,8 @@ case $(uname -m) in
 esac
 
 if [ "$OS_KIND" = macos ]; then
+    # The Intel VLC tree uses the macOS spelling, not Linux's amd64.
+    if [ "$CPU" = amd64 ]; then CPU=x86_64; fi
     VLC_PLATFORM="macos-$CPU"
     ALL_TYPES="dmg pkg"
 else
@@ -162,20 +164,20 @@ COMMON_OPTS=(
 echo "=========================================="
 echo " $APP_NAME $APP_VERSION packaging ($OS_KIND/$CPU)"
 echo "=========================================="
-if [ -z "$DO_BUILD" ]; then echo "  reuse   jlink image: $JLINK_IMAGE"; fi
-if [ -z "$DO_IMAGE" ]; then echo "  reuse   app-image"; fi
+if [ -z "$DO_IMAGE" ]; then
+    echo "  reuse   app-image"
+else
+    if [ -z "$DO_BUILD" ]; then echo "  reuse   jlink image: $JLINK_IMAGE"; fi
+    echo "  vlc     $VLC_DIR/$VLC_PLATFORM"
+fi
 if [ -z "$TYPES" ]; then echo "  skip    packages"; fi
-echo "  vlc     $VLC_DIR/$VLC_PLATFORM"
 
 # ------------------------------------------------------------ prereqs
 if [ -n "$DO_BUILD" ]; then
     command -v mvn >/dev/null 2>&1 || die "mvn not found. Add Maven to PATH."
 fi
 command -v jpackage >/dev/null 2>&1 || die "jpackage not found. Add the JDK 25 bin directory to PATH."
-if [ -f "$VLC_DIR/$VLC_PLATFORM" ]; then
-    die "$VLC_DIR/$VLC_PLATFORM should be a directory, not a file."
-fi
-if [ ! -d "$VLC_DIR/$VLC_PLATFORM" ]; then
+if [ -n "$DO_IMAGE" ] && [ ! -d "$VLC_DIR/$VLC_PLATFORM" ]; then
     die "bundled VLC not found: $VLC_DIR/$VLC_PLATFORM"
 fi
 if [ "$OS_KIND" = macos ]; then
@@ -190,7 +192,7 @@ if [ -n "$DO_BUILD" ]; then
     rm -rf -- "$JLINK_IMAGE"
     mvn -B -DskipTests clean compile javafx:jlink || die "maven clean + compile + jlink failed."
 fi
-if [ ! -x "$JLINK_IMAGE/bin/java" ]; then
+if [ -n "$DO_IMAGE" ] && [ ! -x "$JLINK_IMAGE/bin/java" ]; then
     die "runtime image not found: $JLINK_IMAGE (drop --skip-build)."
 fi
 
@@ -252,33 +254,36 @@ if [ ! -d "$APP_CONTENT_DIR" ]; then
 fi
 
 # ---------------------------------------------------------------- [3/4]
-echo
-echo "[3/4] Injecting bundled VLC into the app-image..."
-rm -rf -- "$VLC_STAGE"
-mkdir -p -- "$VLC_STAGE"
-cp -R -- "$VLC_DIR/$VLC_PLATFORM" "$VLC_STAGE/"
-cp -- "$VLC_DIR"/COPYING-*.txt "$VLC_DIR/README.md" "$VLC_STAGE/"
-rm -rf -- "$APP_CONTENT_DIR/vlc"
-mkdir -p -- "$APP_CONTENT_DIR/vlc"
-cp -R -- "$VLC_STAGE/." "$APP_CONTENT_DIR/vlc/"
-# macOS keeps libvlc.dylib one level deeper in lib/, so search the platform tree.
-if [ -z "$(find "$APP_CONTENT_DIR/vlc/$VLC_PLATFORM" -name 'libvlc.*' -print 2>/dev/null | head -1)" ]; then
-    die "no libvlc under $APP_CONTENT_DIR/vlc/$VLC_PLATFORM after injection."
-fi
-echo "  target  $APP_CONTENT_DIR/vlc/$VLC_PLATFORM"
+# A reused image may already have a Developer ID signature. Never modify it.
+if [ -n "$DO_IMAGE" ]; then
+    echo
+    echo "[3/4] Injecting bundled VLC into the app-image..."
+    rm -rf -- "$VLC_STAGE"
+    mkdir -p -- "$VLC_STAGE"
+    cp -R -- "$VLC_DIR/$VLC_PLATFORM" "$VLC_STAGE/"
+    cp -- "$VLC_DIR"/COPYING-*.txt "$VLC_DIR/README.md" "$VLC_STAGE/"
+    rm -rf -- "$APP_CONTENT_DIR/vlc"
+    mkdir -p -- "$APP_CONTENT_DIR/vlc"
+    cp -R -- "$VLC_STAGE/." "$APP_CONTENT_DIR/vlc/"
+    # macOS keeps libvlc.dylib one level deeper in lib/, so search the platform tree.
+    if [ -z "$(find "$APP_CONTENT_DIR/vlc/$VLC_PLATFORM" -name 'libvlc.*' -print 2>/dev/null | head -1)" ]; then
+        die "no libvlc under $APP_CONTENT_DIR/vlc/$VLC_PLATFORM after injection."
+    fi
+    echo "  target  $APP_CONTENT_DIR/vlc/$VLC_PLATFORM"
 
-if [ "$OS_KIND" = macos ] && command -v codesign >/dev/null 2>&1; then
-    # Copying files in invalidates whatever signature jpackage left, and
-    # Apple Silicon refuses to start unsigned code.
-    codesign --force --sign - "$APP_IMAGE" || \
-        echo "[WARN] ad-hoc signing failed; $APP_NAME.app may not start on Apple Silicon."
+    if [ "$OS_KIND" = macos ] && command -v codesign >/dev/null 2>&1; then
+        # Copying files in invalidates whatever signature jpackage left, and
+        # Apple Silicon refuses to start unsigned code.
+        codesign --force --sign - "$APP_IMAGE"
+        codesign --verify --deep --strict "$APP_IMAGE"
+    fi
 fi
 
 # ---------------------------------------------------------------- [4/4]
 if [ -n "$TYPES" ]; then
     echo
-    # jpackage 不覆盖同名安装包，先清掉本次版本的历史产物。
-    if [ -d "$PKG_DIR" ]; then
+    # Linux package names include distribution-specific version suffixes.
+    if [ "$OS_KIND" = linux ] && [ -d "$PKG_DIR" ]; then
         for stale in "$PKG_DIR"/*"$APP_VERSION"*; do
             if [ -e "$stale" ]; then rm -f -- "$stale"; fi
         done
@@ -286,6 +291,9 @@ if [ -n "$TYPES" ]; then
     for type in $TYPES; do
         echo "[4/4] Building $type package..."
         if [ "$OS_KIND" = macos ]; then
+            # Building a pkg separately must not discard an existing dmg, or vice versa.
+            output="$PKG_DIR/$APP_NAME-$APP_VERSION.$type"
+            if [ -f "$output" ]; then rm -- "$output"; fi
             type_opts=(--mac-package-name "$APP_NAME" --mac-package-identifier "$BUNDLE_ID")
         else
             type_opts=(--linux-shortcut --linux-menu-group "$MENU_GROUP")
